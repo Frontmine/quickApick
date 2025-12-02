@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>QuickAPick Dashboard</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f3f4f6; color: #1f2937; }
+    .header { background: #10b981; color: white; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    .logo { font-size: 1.5rem; font-weight: bold; }
+    .main { padding: 2rem; }
+    .section { background: white; padding: 1.5rem; border-radius: 12px; margin-bottom: 2rem; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
+    .section-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+    .section-title { font-size: 1.25rem; font-weight: bold; }
+    .btn { padding: 0.5rem 1rem; border: none; border-radius: 8px; cursor: pointer; }
+    .btn-primary { background: #10b981; color: white; }
+    .btn-secondary { background: #6b7280; color: white; }
+    .product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.5rem; margin-top: 1.5rem; }
+    .product-card { background: #f9fafb; border-radius: 10px; padding: 1rem; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .product-image img { width: 60px; height: 60px; object-fit: cover; border-radius: 8px; }
+    input, textarea, select { padding: 0.5rem; border: 1px solid #d1d5db; border-radius: 6px; width: 100%; margin-bottom: 1rem; }
+    #imageInput { margin-bottom: 1rem; }
+
+    #itemModal, #confirmModal {
+      display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.5); z-index: 1000; align-items: center; justify-content: center;
+    }
+    .modal-box {
+      background: white; padding: 2rem; border-radius: 10px; max-width: 400px; width: 90%;
+    }
+    #itemModal input, #itemModal textarea, #itemModal select {
+      margin-bottom: 1rem;
+    }
+    @media (max-width: 600px) { .product-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo">QuickAPick Business</div>
+    <div><strong>Business Owner</strong></div>
+  </div>
+
+  <div class="main">
+    <div class="section">
+      <div class="section-header" style="flex-direction: column; align-items: flex-start;">
+        <div style="display: flex; justify-content: space-between; width: 100%; align-items: center;">
+          <h2 class="section-title">Your Products/Services</h2>
+          <button class="btn btn-primary" onclick="openItemForm()">Add New Item</button>
+        </div>
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap; width: 100%; margin-top: 1rem;">
+          <input id="searchInput" type="text" placeholder="Search by name...">
+          <select id="categoryFilter">
+            <option value="">All Categories</option>
+            <option value="Food">Food</option>
+            <option value="Fashion">Fashion</option>
+            <option value="Services">Services</option>
+            <option value="Electronics">Electronics</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="product-grid" id="productGrid"></div>
+    </div>
+  </div>
+
+  <div id="itemModal">
+    <div class="modal-box">
+      <h3 id="modalTitle">Add New Item</h3>
+      <input id="modalName" placeholder="Name" />
+      <input id="modalPrice" placeholder="Price (₦)" />
+      <textarea id="modalDesc" placeholder="Description"></textarea>
+      <select id="modalCategory">
+        <option value="">Select Category</option>
+        <option value="Food">Food</option>
+        <option value="Fashion">Fashion</option>
+        <option value="Services">Services</option>
+        <option value="Electronics">Electronics</option>
+        <option value="Other">Other</option>
+      </select>
+      <input type="file" id="modalImage" accept="image/*" />
+      <div style="display: flex; justify-content: space-between; margin-top: 1rem;">
+        <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveItem()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="confirmModal">
+    <div class="modal-box">
+      <p>Are you sure you want to delete this item?</p>
+      <div style="display: flex; justify-content: space-between; margin-top: 1rem;">
+        <button class="btn btn-secondary" onclick="closeConfirm()">Cancel</button>
+        <button class="btn btn-primary" style="background:#ef4444;" onclick="confirmDeleteAction()">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let productList = [];
+    let editIndex = null;
+    let deleteIndex = null;
+
+    function renderItems() {
+      const grid = document.getElementById("productGrid");
+      const search = document.getElementById("searchInput").value.toLowerCase();
+      const category = document.getElementById("categoryFilter").value;
+      grid.innerHTML = '';
+
+      const filtered = productList.filter(item =>
+        item.name.toLowerCase().includes(search) &&
+        (category === '' || item.category === category)
+      );
+
+      if (filtered.length === 0) {
+        grid.innerHTML = '<p style="text-align:center; width: 100%;">No items found.</p>';
+        return;
+      }
+
+      filtered.forEach((item, index) => {
+        const card = document.createElement("div");
+        card.className = "product-card";
+        card.innerHTML = `
+          <div class="product-image"><img src="${item.image}" alt="${item.name}"></div>
+          <h4>${item.name}</h4>
+          <p>₦${item.price}</p>
+          <p style="font-size: 0.8rem;">${item.desc}</p>
+          <p style="font-size: 0.75rem; color: #6b7280;">Category: ${item.category}</p>
+          <div style="margin-top: 0.5rem;">
+            <button class="btn btn-secondary" onclick="editItem(${index})">Edit</button>
+            <button class="btn btn-primary" style="background:#ef4444;" onclick="deleteItem(${index})">Delete</button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function openItemForm(index = null) {
+      editIndex = index;
+      document.getElementById("modalTitle").innerText = index !== null ? "Edit Item" : "Add New Item";
+
+      const nameInput = document.getElementById("modalName");
+      const priceInput = document.getElementById("modalPrice");
+      const descInput = document.getElementById("modalDesc");
+      const catInput = document.getElementById("modalCategory");
+      const imageInput = document.getElementById("modalImage");
+      imageInput.value = '';
+
+      if (index !== null) {
+        const item = productList[index];
+        nameInput.value = item.name;
+        priceInput.value = item.price;
+        descInput.value = item.desc;
+        catInput.value = item.category;
+      } else {
+        nameInput.value = '';
+        priceInput.value = '';
+        descInput.value = '';
+        catInput.value = '';
+      }
+
+      document.getElementById("itemModal").style.display = "flex";
+    }
+
+    function closeModal() {
+      document.getElementById("itemModal").style.display = "none";
+      editIndex = null;
+    }
+
+    function saveItem() {
+      const name = document.getElementById("modalName").value.trim();
+      const price = document.getElementById("modalPrice").value.trim();
+      const desc = document.getElementById("modalDesc").value.trim();
+      const category = document.getElementById("modalCategory").value;
+      const imageInput = document.getElementById("modalImage");
+
+      if (!name || !price || !category) {
+        alert("Please fill all required fields.");
+        return;
+      }
+
+      const file = imageInput.files[0];
+      if (file) {
+        const reader = new FileReader();
+        reader.onload = function () {
+          const imageDataUrl = reader.result;
+          addOrUpdateItem(name, price, desc, category, imageDataUrl);
+        };
+        reader.readAsDataURL(file);
+      } else {
+        const existingImage = editIndex !== null ? productList[editIndex].image : '';
+        addOrUpdateItem(name, price, desc, category, existingImage);
+      }
+    }
+
+    function addOrUpdateItem(name, price, desc, category, image) {
+      const item = { name, price, desc, category, image };
+      if (editIndex === null) {
+        productList.push(item);
+      } else {
+        productList[editIndex] = item;
+      }
+      closeModal();
+      renderItems();
+    }
+
+    function editItem(index) {
+      openItemForm(index);
+    }
+
+    function deleteItem(index) {
+      deleteIndex = index;
+      document.getElementById("confirmModal").style.display = "flex";
+    }
+
+    function confirmDeleteAction() {
+      if (deleteIndex !== null) {
+        productList.splice(deleteIndex, 1);
+        deleteIndex = null;
+        closeConfirm();
+        renderItems();
+      }
+    }
+
+    function closeConfirm() {
+      document.getElementById("confirmModal").style.display = "none";
+    }
+
+    document.getElementById("searchInput").addEventListener("input", renderItems);
+    document.getElementById("categoryFilter").addEventListener("change", renderItems);
+    window.onload = renderItems;
+  </script>
+</body>
+</html>
